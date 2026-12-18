@@ -1,13 +1,16 @@
-# Client (Web Frontend)
+# Server (REST API)
 
-Implementation phase for the Monster Mayhem web client.
+Implementation phase for the Monster Mayhem backend.
 
-Planned features:
-- Login / registration screens
-- Lobby: create / join public or private games
-- 10x10 board renderer with monster icons
-- Turn controls: place, move, ability, end turn
-- Polling game state every 2 seconds
-- Replay viewer and leaderboard
+Planned stack:
+- Node.js + Express
+- MySQL 8
+- JWT authentication + bcrypt password hashing
 
-See ../docs/04-api-contract.md and ../docs/06-use-case-analysis.md.
+Key responsibilities:
+- Server-authoritative move validation
+- Role-based permissions (FREE / PAID / MODERATOR)
+- Transactional game state updates (SELECT ... FOR UPDATE)
+- Polling endpoint GET /api/games/{id}
+
+See ../docs/04-api-contract.md, ../docs/05-state-machine.md, and ../db/migrations/001_initial_schema.sql.
