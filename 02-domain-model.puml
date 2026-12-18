@@ -1,0 +1,176 @@
+@startuml MonsterMayhem_DomainModel
+title Monster Mayhem — Domain Model (v1)
+
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam nodesep 45
+skinparam ranksep 60
+hide empty methods
+hide circle
+
+' ---------- Enumerations ----------
+
+enum Role {
+  FREE
+  PAID
+  MODERATOR
+}
+
+enum GameStatus {
+  WAITING
+  IN_PROGRESS
+  FINISHED
+}
+
+enum Seat {
+  NORTH
+  EAST
+  SOUTH
+  WEST
+}
+
+enum MonsterType {
+  VAMPIRE
+  WEREWOLF
+  GHOST
+}
+
+enum MoveType {
+  PLACE
+  MOVE
+  REMOVE
+  END_TURN
+  FORFEIT
+}
+
+enum MoveResult {
+  NONE
+  CAPTURED
+  MUTUAL_DESTRUCTION
+}
+
+' ---------- Entities ----------
+
+class User <<entity>> {
+  id : BIGINT (PK)
+  username : VARCHAR(32) (UQ)
+  email : VARCHAR(255) (UQ)
+  passwordHash : VARCHAR(255)
+  role : Role
+  isSuspended : BOOLEAN
+  createdAt : DATETIME
+}
+
+class Statistics <<entity>> {
+  userId : BIGINT (PK, FK)
+  gamesPlayed : INT
+  wins : INT
+  losses : INT
+  draws : INT
+  updatedAt : DATETIME
+}
+
+class Game <<aggregate root>> {
+  id : BIGINT (PK)
+  status : GameStatus
+  capacity : TINYINT
+  isPrivate : BOOLEAN
+  inviteCode : CHAR(8) (UQ, null)
+  roundNumber : INT
+  turnOrder : JSON
+  currentTurnIndex : INT
+  turnStartedAt : DATETIME
+  winnerId : BIGINT (FK, null)
+  createdById : BIGINT (FK)
+  version : INT
+  endedReason : VARCHAR(32)
+  createdAt : DATETIME
+  finishedAt : DATETIME
+}
+
+class GamePlayer <<entity>> {
+  id : BIGINT (PK)
+  gameId : BIGINT (FK)
+  userId : BIGINT (FK)
+  seat : Seat
+  piecesRemoved : TINYINT
+  isEliminated : BOOLEAN
+  hasPlacedThisTurn : BOOLEAN
+  joinedAt : DATETIME
+}
+
+class Piece <<entity>> {
+  id : BIGINT (PK)
+  gameId : BIGINT (FK)
+  gamePlayerId : BIGINT (FK)
+  type : MonsterType
+  x : TINYINT
+  y : TINYINT
+  canMove : BOOLEAN
+  abilityUsed : BOOLEAN
+  isOnBoard : BOOLEAN
+  removedAtRound : INT (null)
+}
+
+class Move <<entity>> {
+  id : BIGINT (PK)
+  gameId : BIGINT (FK)
+  gamePlayerId : BIGINT (FK)
+  roundNumber : INT
+  sequenceNumber : INT
+  type : MoveType
+  pieceId : BIGINT (FK, null)
+  pieceType : MonsterType
+  fromX : TINYINT (null)
+  fromY : TINYINT (null)
+  toX : TINYINT (null)
+  toY : TINYINT (null)
+  abilityUsed : BOOLEAN
+  targetPieceId : BIGINT (FK, null)
+  result : MoveResult
+  createdAt : DATETIME
+}
+
+' ---------- Relationships ----------
+
+User "1" -- "1" Statistics : owns >
+User "1" -- "0..*" GamePlayer : participates as >
+User "1" -- "0..*" Game : creates >
+User "0..1" -- "0..*" Game : wins <
+
+Game "1" *-- "2..4" GamePlayer : seats >
+Game "1" *-- "0..*" Piece : contains >
+Game "1" *-- "0..*" Move : records >
+
+GamePlayer "1" -- "0..*" Piece : owns >
+GamePlayer "1" -- "0..*" Move : performs >
+
+Piece "0..1" -- "0..*" Move : subject of >
+
+' ---------- Notes ----------
+
+note right of Game
+  turnOrder = ordered JSON array of
+  GamePlayer.id, recomputed and
+  randomised at the start of every round.
+  version is used for ETag / If-Match.
+end note
+
+note bottom of Piece
+  Invariant: at most one piece with
+  isOnBoard = true per (gameId, x, y).
+  Removed pieces are retained for history.
+end note
+
+note bottom of Move
+  Append-only. Never updated or deleted.
+  Together the rows reconstruct the
+  whole game for replay.
+end note
+
+note top of Statistics
+  Updated in the same transaction
+  that sets a Game to FINISHED.
+end note
+
+@enduml
